@@ -4,6 +4,8 @@ on:
     paths:
       - '.github/workflows/validar-pwa.yml'
       - 'tests/**'
+      - 'app.js'
+      - 'sw.js'
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,13 +19,15 @@ jobs:
         run: |
           node tests/generators.cjs
           node tests/logic.cjs
+          node tests/speech.cjs
       - name: Preparar Chromium
         run: |
           npm install --no-save --no-package-lock playwright
           npx playwright install --with-deps chromium
-      - name: Testar versão publicada em viewport móvel e offline
+      - name: Testar versão desta revisão em viewport móvel e offline
         env:
-          TEST_URL: https://kilderoliveira-cloud.github.io/neurokids/
+          TEST_URL: http://127.0.0.1:8766/neurokids/
         run: |
+          python3 -m http.server 8766 --directory .. --bind 127.0.0.1 >/tmp/neurokids-ci.log 2>&1 &
           export CHROMIUM="$(node -e "console.log(require('playwright').chromium.executablePath())")"
           node tests/browser.cjs

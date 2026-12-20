@@ -1,0 +1,25 @@
+const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict'),crypto=require('node:crypto').webcrypto;
+let elements={},utterances=[],cancelled=0,resumed=0,notices=[],timer=null;
+const node=()=>({innerHTML:"",textContent:"",style:{},classList:{toggle(){},remove(){},add(){}},setAttribute(){},addEventListener(){},querySelectorAll(){return[]}});
+const synth={speaking:false,pending:false,paused:false,getVoices:()=>[{lang:"en-US",localService:true},{lang:"pt-PT",localService:true},{lang:"pt-BR",localService:true}],speak(u){utterances.push(u)},cancel(){cancelled++},resume(){resumed++;this.paused=false}};
+function Utterance(text){this.text=text}
+let ctx=vm.createContext({console,Math,Date,crypto,structuredClone,setTimeout:f=>{timer=f;return 1},clearTimeout:()=>{timer=null},document:{querySelector:s=>elements[s]??=node(),body:node()},window:{scrollTo(){},speechSynthesis:synth,SpeechSynthesisUtterance:Utterance},navigator:{},indexedDB:{open(){return {}}},confirm:()=>true,notices});
+vm.runInContext(fs.readFileSync('games.js','utf8')+'\n'+fs.readFileSync('app.js','utf8'),ctx);
+const run=code=>vm.runInContext(code,ctx);
+run('state=defaultState();notify=t=>notices.push(t);sound("automática");');
+assert.equal(utterances.length,0);
+run('round={q:{type:"search",prompt:"Encontre todos os 🐱"},recallStage:"show"};action("speak");');
+assert.equal(utterances.length,1);
+let u=utterances[0];assert.equal(u.text,"Encontre todos os gato");assert.equal(u.lang,"pt-BR");assert.equal(u.voice.lang,"pt-BR");assert.equal(u.volume,1);assert.equal(cancelled,0);assert.equal(run('activeSpeech===null'),false);
+u.onstart();assert(notices.at(-1).includes("Ouvindo"));u.onend();assert.equal(run('activeSpeech===null'),true);
+run('round={q:{type:"choice",prompt:"Ouça a palavra e escolha.",audio:"bola"},recallStage:"show"};action("speak");');
+u=utterances.at(-1);assert(u.text.includes("bola"));u.onend();
+run('round={q:{type:"recall",prompt:"Ouça a sequência.",audioSequence:true,sequence:["sol","lua"]},recallStage:"show"};action("speak");');
+u=utterances.at(-1);assert(u.text.includes("sol. lua"));u.onend();
+run('round.recallStage="answer";action("speak");');u=utterances.at(-1);assert(!u.text.includes("sol"));u.onend();
+run('sound("Teste de falha",true)');u=utterances.at(-1);u.onerror({error:"voice-unavailable"});assert(notices.at(-1).includes("toque em Ouvir novamente"));
+run('sound("Novo teste",true)');u=utterances.at(-1);assert(!u.voice);u.onend();
+synth.paused=true;run('sound("Pausa",true)');assert.equal(resumed,1);utterances.at(-1).onend();
+run('sound("Sem evento",true)');assert.equal(typeof timer,"function");timer();assert(notices.at(-1).includes("Não foi possível iniciar"));
+run('window.speechSynthesis=null;sound("Sem voz",true)');assert(notices.at(-1).includes("Narração indisponível"));
+console.log("OK: Ouvir independente do som automático, voz pt-BR, volume, símbolos falados, sequência auditiva, resposta sem pistas, ausência de voz, erro e recuperação.");
