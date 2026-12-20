@@ -1,0 +1,40 @@
+name: Gerar e validar áudio NeuroKids
+on:
+  push:
+    branches: [audio-v1-0-2]
+permissions:
+  contents: write
+jobs:
+  audio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Gerar áudios locais
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y espeak-ng
+          python3 tools/build-voice.py
+      - name: Validar lógica e arquivos WAV
+        run: |
+          node tests/generators.cjs
+          node tests/logic.cjs
+          node tests/speech.cjs
+      - name: Preparar navegador
+        run: |
+          npm install --no-save --no-package-lock playwright
+          npx playwright install --with-deps chromium
+      - name: Testar reprodução real no navegador e offline
+        env:
+          TEST_URL: http://127.0.0.1:8766/neurokids/
+        run: |
+          python3 -m http.server 8766 --directory .. --bind 127.0.0.1 >/tmp/neurokids-ci.log 2>&1 &
+          export CHROMIUM="$(node -e "console.log(require('playwright').chromium.executablePath())")"
+          node tests/browser.cjs
+      - name: Salvar apenas pacote de áudio validado na branch de teste
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add voice-pack.js
+          git commit -m "Adicionar áudios pt-BR validados"
+          git push origin HEAD:audio-v1-0-2
