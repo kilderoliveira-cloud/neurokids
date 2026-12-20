@@ -1,0 +1,4 @@
+const assert=require('node:assert/strict');const {GAMES,L}=require('../games.js');
+assert.equal(GAMES.length,120);assert(L.every(x=>x.length===15));assert.equal(new Set(GAMES.map(x=>x.id)).size,120);
+let n=0;for(let g of GAMES)for(let l=1;l<=5;l++)for(let k=0;k<25;k++){let q=g.make(l);assert(q.prompt&&q.hint,g.name);if(q.type==='choice'){assert(q.options.includes(q.correct),g.name);assert(q.options.length>=2,g.name)}if(q.type==='search'){assert(q.targets.length&&q.targets.every(i=>i>=0&&i<q.items.length),g.name)}if(q.type==='pairs'){for(let item of new Set(q.items))assert.equal(q.items.filter(x=>x===item).length,2)}if(q.type==='recall'){assert(q.sequence.length);assert(q.options.length>=2)}if(q.type==='trace'){assert(q.pts.length>=2);assert(q.pts.every(p=>p.every(x=>Number.isFinite(x)&&x>=0&&x<=1)))}if(q.type==='order')assert.equal(q.items.length,q.answer.length);n++}
+console.log('OK: '+n+' desafios gerados; 120 atividades, 8 áreas, 5 níveis.');
