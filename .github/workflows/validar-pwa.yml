@@ -1,11 +1,13 @@
 name: Validar NeuroKids PWA
 on:
   push:
+    branches: [main]
     paths:
       - '.github/workflows/validar-pwa.yml'
       - 'tests/**'
       - 'app.js'
       - 'sw.js'
+      - 'voice-pack.js'
   workflow_dispatch:
 permissions:
   contents: read

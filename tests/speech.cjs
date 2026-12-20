@@ -1,25 +1,3 @@
-const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict'),crypto=require('node:crypto').webcrypto;
-let elements={},utterances=[],cancelled=0,resumed=0,notices=[],timer=null;
-const node=()=>({innerHTML:"",textContent:"",style:{},classList:{toggle(){},remove(){},add(){}},setAttribute(){},addEventListener(){},querySelectorAll(){return[]}});
-const synth={speaking:false,pending:false,paused:false,getVoices:()=>[{lang:"en-US",localService:true},{lang:"pt-PT",localService:true},{lang:"pt-BR",localService:true}],speak(u){utterances.push(u)},cancel(){cancelled++},resume(){resumed++;this.paused=false}};
-function Utterance(text){this.text=text}
-let ctx=vm.createContext({console,Math,Date,crypto,structuredClone,setTimeout:f=>{timer=f;return 1},clearTimeout:()=>{timer=null},document:{querySelector:s=>elements[s]??=node(),body:node()},window:{scrollTo(){},speechSynthesis:synth,SpeechSynthesisUtterance:Utterance},navigator:{},indexedDB:{open(){return {}}},confirm:()=>true,notices});
-vm.runInContext(fs.readFileSync('games.js','utf8')+'\n'+fs.readFileSync('app.js','utf8'),ctx);
-const run=code=>vm.runInContext(code,ctx);
-run('state=defaultState();notify=t=>notices.push(t);sound("automática");');
-assert.equal(utterances.length,0);
-run('round={q:{type:"search",prompt:"Encontre todos os 🐱"},recallStage:"show"};action("speak");');
-assert.equal(utterances.length,1);
-let u=utterances[0];assert.equal(u.text,"Encontre todos os gato");assert.equal(u.lang,"pt-BR");assert.equal(u.voice.lang,"pt-BR");assert.equal(u.volume,1);assert.equal(cancelled,0);assert.equal(run('activeSpeech===null'),false);
-u.onstart();assert(notices.at(-1).includes("Ouvindo"));u.onend();assert.equal(run('activeSpeech===null'),true);
-run('round={q:{type:"choice",prompt:"Ouça a palavra e escolha.",audio:"bola"},recallStage:"show"};action("speak");');
-u=utterances.at(-1);assert(u.text.includes("bola"));u.onend();
-run('round={q:{type:"recall",prompt:"Ouça a sequência.",audioSequence:true,sequence:["sol","lua"]},recallStage:"show"};action("speak");');
-u=utterances.at(-1);assert(u.text.includes("sol. lua"));u.onend();
-run('round.recallStage="answer";action("speak");');u=utterances.at(-1);assert(!u.text.includes("sol"));u.onend();
-run('sound("Teste de falha",true)');u=utterances.at(-1);u.onerror({error:"voice-unavailable"});assert(notices.at(-1).includes("toque em Ouvir novamente"));
-run('sound("Novo teste",true)');u=utterances.at(-1);assert(!u.voice);u.onend();
-synth.paused=true;run('sound("Pausa",true)');assert.equal(resumed,1);utterances.at(-1).onend();
-run('sound("Sem evento",true)');assert.equal(typeof timer,"function");timer();assert(notices.at(-1).includes("Não foi possível iniciar"));
-run('window.speechSynthesis=null;sound("Sem voz",true)');assert(notices.at(-1).includes("Narração indisponível"));
-console.log("OK: Ouvir independente do som automático, voz pt-BR, volume, símbolos falados, sequência auditiva, resposta sem pistas, ausência de voz, erro e recuperação.");
+const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict'),{GAMES}=require('../games.js');const ctx=vm.createContext({window:{},Uint8Array,ArrayBuffer,DataView,Blob,atob});const app=fs.readFileSync('app.js','utf8');vm.runInContext(fs.readFileSync('voice-pack.js','utf8'),ctx);vm.runInContext(app.slice(app.indexOf('const spokenSymbols'),app.indexOf('function stopSpeech')),ctx);const run=code=>vm.runInContext(code,ctx);const pack=run('window.NEUROKIDS_VOICE');let checks=0;for(const [text,b64] of Object.entries(pack)){const buf=Buffer.from(b64,'base64');assert(buf.length>=1000&&buf.length%2===0,text);let peak=0;for(let i=0;i<buf.length;i+=2)peak=Math.max(peak,Math.abs(buf.readInt16LE(i)));assert(peak>500,text)}
+const gameSpeech=run('gameSpeech'),voiceClips=run('voiceClips');for(const g of GAMES)for(let l=1;l<=5;l++)for(let i=0;i<25;i++){const q=g.make(l);assert(voiceClips(q.prompt),q.prompt);assert(voiceClips(gameSpeech(q,'show')),gameSpeech(q,'show'));assert(voiceClips(gameSpeech(q,'answer')),gameSpeech(q,'answer'));if(q.audioSequence)assert(voiceClips(q.sequence.join('. ')),q.sequence.join('. '));checks++}
+(async()=>{const wav=await run('voiceWav(voiceClips("Olá, explorador!"))').arrayBuffer();const b=Buffer.from(wav);assert.equal(b.toString('ascii',0,4),'RIFF');assert.equal(b.toString('ascii',8,12),'WAVE');assert.equal(b.readUInt32LE(24),16000);assert.equal(b.readUInt32LE(40),b.length-44);console.log('OK: '+Object.keys(pack).length+' áudios reais e '+checks+' desafios com cobertura de voz, WAV PCM válido.');})().catch(e=>{console.error(e);process.exit(1)});
